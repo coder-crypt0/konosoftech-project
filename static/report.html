@@ -1,0 +1,234 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Speech Graph · Technical study</title><style>
+body{font:16px/1.75 Arial,sans-serif;color:#263448;max-width:980px;margin:40px auto;padding:0 28px;background:#fff}h1{font-size:30px;line-height:1.3}h2{font-size:21px;margin-top:34px;border-top:1px solid #dfe5ec;padding-top:20px}h3{font-size:17px}a{color:#224978}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.6}th,td{border:1px solid #d6dde6;text-align:left;padding:10px;vertical-align:top}th{background:#f1f4f8}pre{overflow:auto;padding:20px;background:#f7f9fb;font-size:13px}.mermaid{background:white;text-align:center}code{background:#f2f4f7;padding:2px 4px}button{padding:9px 14px;background:white;border:1px solid #bdc8d5;cursor:pointer;color:#224978;font-size:14px}.top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #dfe5ec;padding-bottom:15px;margin-bottom:25px}@media print{body{max-width:none;margin:0;font-size:11pt}.top{display:none}h2{break-after:avoid}table{font-size:9pt}tr{break-inside:avoid}.mermaid svg{max-height:380px}}
+</style></head><body><div class="top"><a href="/">Back to workbench</a><button onclick="window.print()">Print / save PDF</button></div><h1>Applying Knowledge Graphs to Semantic Speech Analysis</h1>
+<p>Industry project technical note · 1 October 2026 · PoC v0.1</p>
+<h2>Problem and objective</h2>
+<p>Study the means and limitations of using knowledge graphs for semantic text analysis, then generate a graph from a YouTube speech. The practical objective is to make entities, relationships and supporting speech passages inspectable, rather than present an opaque generated summary.</p>
+<p>The demonstration speech is John F. Kennedy's address at Rice University on 12 September 1962. The bundled source was obtained from the university's YouTube video; acquisition metadata records whether captions are automatic and retains cue timestamps. A published transcript fallback is available, and fallback output is explicitly labelled.</p>
+<h2>What a knowledge graph represents</h2>
+<p>A knowledge graph describes entities connected by typed relationships. For example, <code>NASA — explores → space</code> describes a subject, predicate and object. A useful graph also records provenance: the source passage, its location, the extraction method, and any uncertainty.</p>
+<p>RDF stores triples with globally identified resources and can support ontologies and formal reasoning. A property graph attaches attributes to nodes and edges and is convenient for traversal and evidence-rich exploration. This PoC uses an in-memory property graph; it does not implement RDF/OWL reasoning or claim that its noun-phrase graph is a curated factual knowledge base. <a href="https://graphrag.com/">Neo4j's concept guide</a> provides the project’s starting reference.</p>
+<h2>Means of construction and analysis</h2>
+<table>
+<thead>
+<tr>
+<th>Approach</th>
+<th>Mechanism</th>
+<th>Useful when</th>
+<th>Principal limitation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Expert / ontology-led</td>
+<td>Define vocabulary, entity types and allowed relations; curate triples</td>
+<td>Accuracy, regulatory traceability, stable domain</td>
+<td>Manual effort and schema maintenance</td>
+</tr>
+<tr>
+<td>Rules and linguistic NLP</td>
+<td>Named-entity recognition, noun phrases, dependency rules</td>
+<td>Cheap, local, repeatable first prototype</td>
+<td>Grammar coverage and language/domain errors</td>
+</tr>
+<tr>
+<td>Neural relation extraction</td>
+<td>Train or fine-tune models on labelled relations</td>
+<td>Repeated domain tasks with evaluation data</td>
+<td>Annotation cost and domain shift</td>
+</tr>
+<tr>
+<td>LLM extraction</td>
+<td>Prompt for entities, relation descriptions and structured output</td>
+<td>Implicit relations and varied language</td>
+<td>Fabrication, schema inconsistency, latency and cost</td>
+</tr>
+<tr>
+<td>Co-occurrence graph</td>
+<td>Connect entities sharing a text unit</td>
+<td>Topic exploration and rough context retrieval</td>
+<td>Association is not a semantic fact</td>
+</tr>
+<tr>
+<td>Hybrid</td>
+<td>Rules, model extraction, validation, entity linking and review</td>
+<td>Practical production pipeline</td>
+<td>More moving parts and careful evaluation</td>
+</tr>
+</tbody>
+</table>
+<p>spaCy provides named-entity recognition and syntactic dependencies. The implementation uses these features with explicit, limited rules. <a href="https://spacy.io/usage/linguistic-features">spaCy linguistic features</a>.</p>
+<p>After construction, useful analyses include connected-entity exploration, paths, degree/mention counts, communities, evidence retrieval and graph-supported summarization. Graph density and centrality indicate representation structure, not factual importance or speaker intent.</p>
+<h2>GraphRAG and how this prototype relates</h2>
+<p>Retrieval-augmented generation first retrieves relevant source material, then supplies it to a language model. GraphRAG adds graph structure to guide retrieval. The graph is a retrieval aid; it does not automatically make the final answer correct.</p>
+<p>Microsoft's standard indexing pipeline extracts entities and relationships, detects communities, generates community reports and creates embeddings. Its FastGraphRAG alternative uses NLP noun phrases and text-unit co-occurrence for part of indexing, while still using a language model for community reports. Microsoft's documentation describes standard indexing as richer and more expensive, and the faster graph as noisier. <a href="https://microsoft.github.io/graphrag/index/overview/">Indexing overview</a>, <a href="https://microsoft.github.io/graphrag/index/methods/">indexing methods</a>.</p>
+<p>The original research uses community summaries to support questions that require an overview of an entire corpus. This is broader than selecting a few similar chunks for a local question. <a href="https://arxiv.org/abs/2404.16130">Edge et al., From Local to Global</a>.</p>
+<p>This prototype implements a subset: source ingestion, a graph index and graph-assisted <strong>extractive</strong> retrieval. It uses lexical entity seeds and one-hop graph expansion, then ranks original sentences. It includes neither semantic embeddings nor generative answers. Calling it a complete Microsoft GraphRAG implementation would be inaccurate.</p>
+<h2>Implemented data flow</h2>
+<pre class="mermaid">flowchart TD
+    A[YouTube URL] --&gt; B{English captions available?}
+    B --&gt;|Yes| C[Text and original cue timestamps]
+    B --&gt;|No| D[Visible error and transcript import]
+    E[TXT / SRT / VTT] --&gt; C
+    C --&gt; F[Normalize whitespace and retain source offsets]
+    F --&gt; G[Named entities and noun phrases]
+    G --&gt; H[Canonical labels and small alias map]
+    H --&gt; I[Rank entities and apply node limit]
+    I --&gt; J[Dependency relation candidates]
+    I --&gt; K[Explicit co-occurrence context links]
+    J --&gt; L[Graph edges with sentence evidence]
+    K --&gt; L
+    L --&gt; M[Communities and degree counts]
+    M --&gt; N[Inspect / retrieve / export]
+</pre>
+<p>Entity candidates are named persons, organizations, locations, objects/events and noun phrases. A small, transparent alias map merges America/United States and NASA/its expanded name. It is not a general entity-linking system. Numbers and dates are retained in evidence but are not promoted to graph nodes.</p>
+<p>Dependency rules look for active subjects and direct/prepositional objects attached to verbs. Some coordinated and infinitival verbs inherit a subject. Simple grammatical negation and modal auxiliaries are recorded on the edge. Passive voice and pronouns remain unresolved. These rules do not capture all conditional, rhetorical or reported speech.</p>
+<p>For contextual links, pairs sharing a sentence are connected. Only the first six retained entities and up to eight pairs per sentence are used, limiting growth. This bound biases the graph toward early mentions in long text units. Links carry <code>kind=cooccurrence</code> and are drawn dashed, without implying causal or factual relationships.</p>
+<p>Communities use weighted greedy modularity on an undirected projection. Displayed parsed relations retain direction. Isolated nodes remain visible. Evidence timestamps cover contributing caption cues; they are not exact spoken-word alignment.</p>
+<h2>Evidence model</h2>
+<pre class="mermaid">erDiagram
+    SOURCE ||--o{ SEGMENT : contains
+    SEGMENT }o--o{ SENTENCE : contributes_to
+    SENTENCE }o--o{ ENTITY : mentions
+    ENTITY ||--o{ RELATION : source
+    ENTITY ||--o{ RELATION : target
+    RELATION }o--o{ SENTENCE : supported_by
+    SOURCE {
+        string title
+        string origin
+        string video_id
+        boolean auto_generated
+    }
+    SEGMENT {
+        string text
+        float start
+        float end
+    }
+    ENTITY {
+        string id
+        string label
+        string type
+        int mentions
+    }
+    RELATION {
+        string relation
+        string kind
+        string polarity
+        string modality
+    }
+</pre>
+<h2>Retrieval flow</h2>
+<pre class="mermaid">sequenceDiagram
+    actor User
+    participant UI as Workbench
+    participant API as FastAPI
+    participant Graph as Graph index
+    User-&gt;&gt;UI: Enter a topic or question
+    UI-&gt;&gt;API: Query and analysis ID
+    API-&gt;&gt;Graph: Match lemmatized terms to entity labels
+    Graph--&gt;&gt;API: Seed entities and one-hop neighbors
+    API-&gt;&gt;API: Rank original sentences
+    API--&gt;&gt;UI: Evidence and keyword baseline
+    UI--&gt;&gt;User: Source passages and timestamp links
+</pre>
+<p>Graph score = keyword overlap + 3 × seed-entity matches + 0.5 × neighbor matches. The keyword baseline uses sentence-level word overlap. Neither score is a probability or a calibrated confidence measure. Neighbor sentences can provide useful context but can also reduce precision.</p>
+<h2>Limitations and mitigations</h2>
+<table>
+<thead>
+<tr>
+<th>Limitation</th>
+<th>Effect in speech analysis</th>
+<th>Mitigation / next experiment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Caption availability / blocking</td>
+<td>URL ingestion can fail</td>
+<td>Bundled demo and visible TXT/SRT/VTT import</td>
+</tr>
+<tr>
+<td>ASR errors and missing punctuation</td>
+<td>Wrong names, long sentences, weak dependency parsing</td>
+<td>Compare manual/published transcript; retain original captions</td>
+</tr>
+<tr>
+<td>Ambiguous entities</td>
+<td>Rice may be food or a university; America may be geographic shorthand</td>
+<td>Domain glossary, explicit entity linking and reviewer correction</td>
+</tr>
+<tr>
+<td>Pronouns and passive voice</td>
+<td>“We” is unresolved; relations can be missed</td>
+<td>Coreference/passive extraction with evaluation</td>
+</tr>
+<tr>
+<td>Negation, modality, conditionals</td>
+<td>A candidate edge may misrepresent a promise or denial</td>
+<td>Preserve source and simple markers; test broader scope handling</td>
+</tr>
+<tr>
+<td>Co-occurrence noise</td>
+<td>Shared text does not prove an action or causal link</td>
+<td>Separate display/method flag; switch off context edges</td>
+</tr>
+<tr>
+<td>Graph size and entity cap</td>
+<td>Useful concepts may be dropped</td>
+<td>Inspect candidate/omission counts; tune ranking; evaluate recall</td>
+</tr>
+<tr>
+<td>Chunking choices</td>
+<td>Long captions cause dense context and poor local evidence</td>
+<td>Time-aware chunks or carefully evaluated punctuation restoration</td>
+</tr>
+<tr>
+<td>Domain/language mismatch</td>
+<td>Small English model misses specialist or Hindi–Punjabi terms</td>
+<td>Language-specific models and domain-labelled examples</td>
+</tr>
+<tr>
+<td>LLM-generated graph errors</td>
+<td>More flexible extraction may invent facts</td>
+<td>Evidence-constrained output, schema checks and human evaluation</td>
+</tr>
+<tr>
+<td>Retrieval quality</td>
+<td>Extra neighbors can be irrelevant</td>
+<td>Compare against keyword/vector baselines using judged queries</td>
+</tr>
+<tr>
+<td>Cost and latency</td>
+<td>Full GraphRAG requires indexing and generation resources</td>
+<td>Measure real corpus costs; cache indexes; choose scope deliberately</td>
+</tr>
+<tr>
+<td>Privacy / permissions</td>
+<td>A transcript can contain private speech or third-party content</td>
+<td>Local processing, appropriate consent and retention policy</td>
+</tr>
+<tr>
+<td>Prototype infrastructure</td>
+<td>Memory cache has no durable history or access control</td>
+<td>Add persistence/authentication before shared deployment</td>
+</tr>
+</tbody>
+</table>
+<h2>Evaluation plan and honest progress</h2>
+<p>The current regression tests validate parsing, input boundaries, edge provenance, basic negation/modality and extractive retrieval. These are functional checks, not an accuracy benchmark. The generated demo artifacts show actual model outputs, including errors and omissions. An untimed published excerpt is available as a second sample. Its shorter coverage means graph counts cannot be used as a controlled accuracy comparison.</p>
+<p>For the next milestone, annotate a small set of 30–50 entities and 20–30 relationships from the speech. Compare automatic captions with the published transcript. Measure entity precision/recall, relation precision/recall, evidence correctness and timestamp overlap. Judge at least ten query results for relevance and compare precision@5/recall@5 against keyword and vector retrieval. Measure wall-clock indexing/query time and, if adding an LLM, token usage and cost. Do not report unsupported accuracy percentages.</p>
+<h2>Proposed production extension</h2>
+<p>Start with a stable domain vocabulary, persistent evidence and reviewer corrections. Add optional ASR for videos without captions, then evaluate entity linking, coreference and schema-constrained LLM extraction. If evidence supports it, add embeddings and graph-guided retrieval, followed by answer generation with source citations. Add community reports only when corpus-wide questions warrant the indexing cost.</p>
+<h2>References</h2>
+<ol>
+<li><a href="https://graphrag.com/">Neo4j GraphRAG Pattern Catalog</a>.</li>
+<li><a href="https://microsoft.github.io/graphrag/index/overview/">Microsoft GraphRAG indexing overview</a>.</li>
+<li><a href="https://microsoft.github.io/graphrag/index/methods/">Microsoft GraphRAG indexing methods</a>.</li>
+<li><a href="https://arxiv.org/abs/2404.16130">Edge et al. (2024), From Local to Global: A Graph RAG Approach to Query-Focused Summarization</a>.</li>
+<li><a href="https://spacy.io/usage/linguistic-features">spaCy linguistic features</a>.</li>
+<li><a href="https://github.com/jdepoix/youtube-transcript-api">youtube-transcript-api official repository</a>.</li>
+<li><a href="https://www.rice.edu/jfk-speech">Rice University: John F. Kennedy speech</a>.</li>
+<li><a href="https://www.youtube.com/watch?v=QXqlziZV63k">Rice University speech video</a>.</li>
+</ol>
+<p>Sources checked on 1 October 2026. PoC limitations and design trade-offs above are implementation observations and engineering analysis, not performance claims from these sources.</p>
+<script src="/static/vendor/mermaid.min.js"></script><script>mermaid.initialize({startOnLoad:true,theme:'neutral',securityLevel:'strict'});</script></body></html>
