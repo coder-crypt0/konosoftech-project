@@ -1,7 +1,18 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Speech Graph · Technical study</title><style>
 body{font:16px/1.75 Arial,sans-serif;color:#263448;max-width:980px;margin:40px auto;padding:0 28px;background:#fff}h1{font-size:30px;line-height:1.3}h2{font-size:21px;margin-top:34px;border-top:1px solid #dfe5ec;padding-top:20px}h3{font-size:17px}a{color:#224978}table{border-collapse:collapse;width:100%;font-size:14px;line-height:1.6}th,td{border:1px solid #d6dde6;text-align:left;padding:10px;vertical-align:top}th{background:#f1f4f8}pre{overflow:auto;padding:20px;background:#f7f9fb;font-size:13px}.mermaid{background:white;text-align:center}code{background:#f2f4f7;padding:2px 4px}button{padding:9px 14px;background:white;border:1px solid #bdc8d5;cursor:pointer;color:#224978;font-size:14px}.top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #dfe5ec;padding-bottom:15px;margin-bottom:25px}@media print{body{max-width:none;margin:0;font-size:11pt}.top{display:none}h2{break-after:avoid}table{font-size:9pt}tr{break-inside:avoid}.mermaid svg{max-height:380px}}
-</style></head><body><div class="top"><a href="/">Back to workbench</a><button onclick="window.print()">Print / save PDF</button></div><h1>Applying Knowledge Graphs to Semantic Speech Analysis</h1>
-<p>Industry project technical note · 1 October 2026 · PoC v0.1</p>
+</style></head><body><div class="top"><button onclick="window.print()">Print / save PDF</button></div><h1>Applying Knowledge Graphs to Semantic Speech Analysis</h1>
+<p>Industry project technical note · PoC v0.2</p>
+<h2>Mentor review update</h2>
+<p>The original caption graph contained 87 co-occurrence links and one grammatical relationship at the default 55-entity setting. Missing punctuation weakened the dependency parse, and co-occurrence gave reviewers little information about why two entities were connected. The workbench retains this pipeline as the spaCy baseline.</p>
+<p>The local LLM path processes overlapping transcript excerpts with original source offsets. It extracts typed entities, specific directed predicates and exact quotes. The app requires an anchored mention for each entity and both endpoints in the supporting quote. A second call reviews the relation's direction, classification, polarity and modality against the excerpt, then explains the accepted link in one sentence. Both calls use structured JSON output. <a href="https://docs.ollama.com/capabilities/structured-outputs">Ollama structured outputs</a>.</p>
+<pre class="mermaid">flowchart LR
+    T[Transcript with caption cue offsets] --&gt; C[Overlapping excerpts]
+    C --&gt; E[LLM entity and relationship extraction]
+    E --&gt; Q[Validate mentions and verbatim quotes]
+    Q --&gt; R[Review semantic support and explain]
+    R --&gt; G[Graph with source evidence and cue times]
+</pre>
+<p>The same model performs extraction and review in separate calls, so both passes can share interpretation errors. The grounding checks establish that the transcript contains the quote and endpoint mentions. Reviewers can use the displayed evidence to judge whether the explanation captures the speaker's meaning. The sections below document the first prototype and its design trade-offs.</p>
 <h2>Problem and objective</h2>
 <p>Study the means and limitations of using knowledge graphs for semantic text analysis, then generate a graph from a YouTube speech. The practical objective is to make entities, relationships and supporting speech passages inspectable, rather than present an opaque generated summary.</p>
 <p>The demonstration speech is John F. Kennedy's address at Rice University on 12 September 1962. The bundled source was obtained from the university's YouTube video; acquisition metadata records whether captions are automatic and retains cue timestamps. A published transcript fallback is available, and fallback output is explicitly labelled.</p>
@@ -64,7 +75,7 @@ body{font:16px/1.75 Arial,sans-serif;color:#263448;max-width:980px;margin:40px a
 <p>Microsoft's standard indexing pipeline extracts entities and relationships, detects communities, generates community reports and creates embeddings. Its FastGraphRAG alternative uses NLP noun phrases and text-unit co-occurrence for part of indexing, while still using a language model for community reports. Microsoft's documentation describes standard indexing as richer and more expensive, and the faster graph as noisier. <a href="https://microsoft.github.io/graphrag/index/overview/">Indexing overview</a>, <a href="https://microsoft.github.io/graphrag/index/methods/">indexing methods</a>.</p>
 <p>The original research uses community summaries to support questions that require an overview of an entire corpus. This is broader than selecting a few similar chunks for a local question. <a href="https://arxiv.org/abs/2404.16130">Edge et al., From Local to Global</a>.</p>
 <p>This prototype implements a subset: source ingestion, a graph index and graph-assisted <strong>extractive</strong> retrieval. It uses lexical entity seeds and one-hop graph expansion, then ranks original sentences. It includes neither semantic embeddings nor generative answers. Calling it a complete Microsoft GraphRAG implementation would be inaccurate.</p>
-<h2>Implemented data flow</h2>
+<h2>Baseline data flow</h2>
 <pre class="mermaid">flowchart TD
     A[YouTube URL] --&gt; B{English captions available?}
     B --&gt;|Yes| C[Text and original cue timestamps]
@@ -231,4 +242,4 @@ body{font:16px/1.75 Arial,sans-serif;color:#263448;max-width:980px;margin:40px a
 <li><a href="https://www.youtube.com/watch?v=QXqlziZV63k">Rice University speech video</a>.</li>
 </ol>
 <p>Sources checked on 1 October 2026. PoC limitations and design trade-offs above are implementation observations and engineering analysis, not performance claims from these sources.</p>
-<script src="/static/vendor/mermaid.min.js"></script><script>mermaid.initialize({startOnLoad:true,theme:'neutral',securityLevel:'strict'});</script></body></html>
+<script src="vendor/mermaid.min.js"></script><script>mermaid.initialize({startOnLoad:true,theme:'neutral',securityLevel:'strict'});</script></body></html>

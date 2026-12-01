@@ -1,17 +1,29 @@
 from collections import OrderedDict
+from functools import partial
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from .gemini import Gemini
 from .graph import build_graph, retrieve
+from .llm_graph import build_llm_graph
+from .model_error import ModelError
+from .ollama import Ollama
 from .transcripts import demo_source, fetch_youtube, parse_text
 
-app = FastAPI(title="Speech Graph", version="0.1.0", description="Evidence-linked speech knowledge graph PoC")
+app = FastAPI(
+    title="Speech Graph",
+    version="0.2.0",
+    description="Evidence-linked speech knowledge graph PoC",
+    docs_url=None,
+    redoc_url=None,
+)
 STATIC = Path(__file__).resolve().parent.parent / "static"
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 CACHE: OrderedDict[str, dict] = OrderedDict()
@@ -19,6 +31,7 @@ CACHE: OrderedDict[str, dict] = OrderedDict()
 
 class AnalysisRequest(BaseModel):
     mode: str = "demo"
+    engine: Literal["llm", "gemini", "baseline"] = "baseline"
     text: str = Field(default="", max_length=50000)
     url: str = Field(default="", max_length=500)
     title: str = Field(default="Imported transcript", max_length=120)
@@ -37,11 +50,11 @@ def index():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "version": "0.1.0"}
+    return {"status": "ok", "version": app.version}
 
 
 @app.post("/api/analyze")
-async def analyze(request: AnalysisRequest):
+async def analyze(request: AnalysisRequest, gemini_api_key: str = Header(default="", alias="X-Gemini-API-Key")):
     try:
         if request.mode in {"demo", "published"}:
             source = demo_source(published=request.mode == "published")
@@ -56,7 +69,13 @@ async def analyze(request: AnalysisRequest):
             source = parse_text(request.text, request.title)
         else:
             raise ValueError("Choose demo, published, youtube, or text mode.")
-        result = await run_in_threadpool(build_graph, source, request.max_nodes)
+        if request.engine == "baseline":
+            result = await run_in_threadpool(build_graph, source, request.max_nodes)
+        else:
+            provider = partial(Gemini, api_key=gemini_api_key) if request.engine == "gemini" else Ollama
+            result = await run_in_threadpool(build_llm_graph, source, request.max_nodes, provider)
+    except ModelError as error:
+        raise HTTPException(error.status_code, str(error)) from error
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
     except OSError as error:

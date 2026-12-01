@@ -1,30 +1,26 @@
-# Progress review script
+# Mentor review demo
 
-## Opening (20 seconds)
+Set up Gemini or start Ollama with the `qwen3:4b-instruct` model available. Run `.\run.ps1` and open [Speech Graph](http://127.0.0.1:8765). Prepare the full-speech run in advance. [Provider setup](README.md#run-from-source)
 
-“We are studying how a knowledge graph can make speech transcripts searchable by entities and relationships. The current prototype fetches captions from a real YouTube speech, creates a graph, and links each connection to the original passage.”
+## Show why an edge exists
 
-## Demonstration (2–3 minutes)
+1. Choose **Paste / import transcript** and import [the short validation transcript](../data/validation_speech.txt). Select **Gemini API** and paste your key into the field, or use **Local LLM · Ollama**. Click **Generate graph**.
+2. Open **Relations** and inspect an evidence button. Read the directed relationship label, its category, the exact words from the transcript and the model's explanation of how those words support the edge.
+3. Inspect the **NASA** examples for a denial and a possibility. The text describes funding negatively and exploration of Venus as possible.
+4. Generate the same input with **spaCy baseline**. Compare relation labels, the treatment of claim scope, and the additional dashed co-occurrence links.
 
-1. Open `http://127.0.0.1:8765` and generate the Kennedy speech graph.
-2. Point out entity types, mention counts, dashed context links and solid parsed relations. The automatic captions lack punctuation, which limits relation extraction.
-3. Select **Entities**, choose **Houston**, and inspect its source sentences. Follow **Play** to the relevant caption time.
-4. Enter **space science** in Search the speech. Compare graph-expanded evidence with keyword matches. Extra context is visible, not automatically assumed better.
-5. Choose **Sample · published excerpt** and generate it to inspect a punctuated excerpt. Explain that it is shorter and untimed, so the counts are not an accuracy comparison. Alternatively import `data/validation_speech.txt`, a synthetic fixture, to demonstrate negation and modality.
-6. Export JSON, CSV or Mermaid. Open the study page and explain the pipeline diagram.
+## Show captions and provenance
+
+1. Choose **Sample · YouTube captions** and generate with the selected LLM. Select a relationship and follow **Play** to inspect its timestamped evidence in the video.
+2. Search `space science` and compare source passages returned by graph-assisted and keyword retrieval.
+3. Export **JSON** or **CSV** and show that the relationship's explanation and caption times travel with the evidence.
 
 ## Questions to expect
 
-**Is this GraphRAG?** It demonstrates graph indexing and extractive graph-guided retrieval. Full Microsoft GraphRAG adds embeddings, language-model generation and community reports; those are future evaluation work.
+**What changed after the first review?** The rules-based graph mostly linked terms that appeared together. The new pipeline runs contextual extraction, source checks and a separate model review before adding an explained semantic edge.
 
-**Why use a graph?** It makes entity connections and their evidence visible and allows neighbor-based retrieval. This can connect related passages, but can also introduce noise.
+**What does validation establish?** The application checks the output shape, quotes and endpoint mentions. The model then judges whether the quote supports the relationship and its scope. A reviewer can use that quote to assess extraction errors or ambiguous captions.
 
-**Are these edges verified facts?** No. Parsed relations are grammatical extraction candidates, and co-occurrence links are associations. The original sentence must be reviewed.
+**How will we measure quality?** Annotate entities and directed, labelled relationships in the same transcripts for both engines. Measure precision, recall, scope errors, quote correctness and runtime across several speeches.
 
-**Why are there few solid links in automatic captions?** Missing punctuation and inaccurate capitalization make sentence/dependency analysis less reliable. The output exposes this limitation rather than hiding it.
-
-**How do you measure quality?** Build a human-labelled set for entity and relation precision/recall, judge retrieval relevance, and compare automatic captions with a corrected transcript. Functional tests already check the implemented pipeline; accuracy has not been measured.
-
-**What happens when YouTube fails?** The app shows an error and allows transcript import; the bundled demo remains available.
-
-**What remains?** Accuracy evaluation, optional audio transcription, stronger entity linking/coreference, and evaluated LLM/vector retrieval. Authentication and persistence are required for shared deployment.
+**What happens when captions or the model are unavailable?** The app reports the failure. A pasted transcript can replace inaccessible captions. The spaCy baseline remains available as a separate method.

@@ -1,5 +1,6 @@
 """Local NLP extraction with inspectable evidence, rather than inferred facts."""
-from collections import Counter, defaultdict
+from bisect import bisect_left, bisect_right
+from collections import Counter
 from functools import lru_cache
 from itertools import combinations
 import re
@@ -30,8 +31,7 @@ def canonical(text: str) -> str:
     return ALIASES.get(text.casefold(), text)
 
 
-def build_graph(source: dict, max_nodes: int = 55) -> dict:
-    started = time.perf_counter()
+def transcript_text(source: dict) -> tuple[str, list[tuple[int, int, int]]]:
     spans, pieces, offset = [], [], 0
     for index, segment in enumerate(source["segments"]):
         text = re.sub(r"\s+", " ", segment["text"]).strip()
@@ -41,8 +41,27 @@ def build_graph(source: dict, max_nodes: int = 55) -> dict:
         pieces.append(text)
         offset += len(text) + 1
     full_text = " ".join(pieces)
+    if not full_text:
+        raise ValueError("Enter a non-empty transcript.")
     if len(full_text) > 50000:
         raise ValueError("The PoC supports transcripts up to 50,000 characters. Use a shorter excerpt.")
+    return full_text, spans
+
+
+def source_evidence(source, full_text, spans, start, end, sentence_id):
+    first = bisect_right(spans, start, key=lambda span: span[1])
+    last = bisect_left(spans, end, key=lambda span: span[0])
+    matching = [segment for _, _, segment in spans[first:last]]
+    segments = source["segments"]
+    starts = [segments[index]["start"] for index in matching if segments[index].get("start") is not None]
+    ends = [segments[index]["end"] for index in matching if segments[index].get("end") is not None]
+    return {"sentence_id": sentence_id, "text": full_text[start:end].strip(),
+            "start": min(starts, default=None), "end": max(ends, default=None), "segment_ids": matching}
+
+
+def build_graph(source: dict, max_nodes: int = 55) -> dict:
+    started = time.perf_counter()
+    full_text, spans = transcript_text(source)
     doc = nlp()(full_text)
     candidates, occurrences, root_keys = {}, [], {}
     for entity in doc.ents:
@@ -84,13 +103,9 @@ def build_graph(source: dict, max_nodes: int = 55) -> dict:
             edges[key]["evidence"].append(evidence)
 
     for index, sentence in enumerate(doc.sents):
-        matching = [seg for start, end, seg in spans if start < sentence.end_char and end > sentence.start_char]
-        first = source["segments"][matching[0]] if matching else {}
-        last = source["segments"][matching[-1]] if matching else {}
         present = list(dict.fromkeys(key for key, start, end, _ in occurrences
                                      if start >= sentence.start_char and end <= sentence.end_char and key in selected))
-        evidence = {"sentence_id": index, "text": sentence.text.strip(), "start": first.get("start"),
-                    "end": last.get("end"), "segment_ids": matching}
+        evidence = source_evidence(source, full_text, spans, sentence.start_char, sentence.end_char, index)
         sentences.append({**evidence, "entities": present})
         for verb in sentence:
             if verb.pos_ != "VERB":
@@ -121,7 +136,14 @@ def build_graph(source: dict, max_nodes: int = 55) -> dict:
         for left, right in list(combinations(present[:6], 2))[:8]:
             add_edge(left, right, "co-occurs with", "cooccurrence", evidence)
 
-    result_edges = [{"id": f"e{index}", **edge, "weight": len(edge["evidence"])} for index, edge in enumerate(edges.values())]
+    return assemble_graph(source, full_text, nodes, edges.values(), sentences, len(candidates), started,
+                          {"engine": "spaCy en_core_web_sm",
+                           "relation_extraction": "dependency rules + sentence co-occurrence",
+                           "max_nodes": max_nodes, "generative_model": False})
+
+
+def assemble_graph(source, full_text, nodes, edges, sentences, candidate_count, started, method):
+    result_edges = [{"id": f"e{index}", **edge, "weight": len(edge["evidence"])} for index, edge in enumerate(edges)]
     graph = nx.Graph()
     graph.add_nodes_from(n["id"] for n in nodes)
     for edge in result_edges:
@@ -138,10 +160,9 @@ def build_graph(source: dict, max_nodes: int = 55) -> dict:
                       "dependency_relations": sum(e["kind"] == "dependency" for e in result_edges),
                       "cooccurrences": sum(e["kind"] == "cooccurrence" for e in result_edges),
                       "processing_seconds": round(time.perf_counter() - started, 3),
-                      "candidate_entities": len(candidates), "omitted_entities": max(0, len(candidates) - max_nodes)},
-            "method": {"engine": "spaCy en_core_web_sm", "relation_extraction": "dependency rules + sentence co-occurrence",
-                       "retrieval": "lexical seed matching + one-hop graph expansion", "max_nodes": max_nodes,
-                       "generative_model": False, "timestamps": "caption cue bounds; absent for untimed transcripts"}}
+                      "candidate_entities": candidate_count, "omitted_entities": candidate_count - len(nodes)},
+            "method": {**method, "retrieval": "lexical seed matching + one-hop graph expansion",
+                       "timestamps": "caption cue bounds; absent for untimed transcripts"}}
 
 
 def retrieve(graph: dict, query: str) -> dict:
@@ -171,4 +192,6 @@ def retrieve(graph: dict, query: str) -> dict:
     return {"seeds": seeds, "expanded": sorted(neighbors - set(seeds)),
             "results": sorted(scored, key=lambda s: (-s["score"], s["sentence_id"]))[:6],
             "baseline": sorted(baseline, key=lambda s: (-s["score"], s["sentence_id"]))[:6],
-            "note": "Extractive evidence only. Graph context may include loosely related co-occurrences."}
+            "note": ("Extractive evidence from transcript passages."
+                     if graph.get("method", {}).get("generative_model")
+                     else "Extractive evidence only. Graph context may include loosely related co-occurrences.")}

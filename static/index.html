@@ -10,7 +10,7 @@
   <script defer src="/static/app.js"></script>
 </head>
 <body>
-  <header><div class="brand"><span class="mark">SG</span><div><h1>Speech Graph</h1><p>Semantic text analysis workbench</p></div></div><span class="version">Industry project · PoC v0.1</span></header>
+  <header><div class="brand"><span class="mark">SG</span><div><h1>Speech Graph</h1><p>Semantic text analysis workbench</p></div></div><span class="version">Industry project · PoC v0.2</span></header>
   <main>
     <aside class="input-panel">
       <h2>01 / Source</h2>
@@ -19,22 +19,27 @@
       <div id="demo-input" class="source-input"><h3>We choose to go to the Moon</h3><p>John F. Kennedy<br>Rice University · 12 September 1962</p><a href="https://www.youtube.com/watch?v=QXqlziZV63k" target="_blank" rel="noreferrer">Watch the speech ↗</a><p class="minor">A real speech transcript is bundled for a repeatable demo.</p></div>
       <div id="youtube-input" class="source-input" hidden><label for="video-url">YouTube URL</label><input id="video-url" type="url" placeholder="https://www.youtube.com/watch?v=…"><p class="minor">Requires accessible English captions. If unavailable, import a transcript.</p></div>
       <div id="text-input" class="source-input" hidden><label for="transcript-title">Speech title</label><input id="transcript-title" placeholder="Imported speech"><label for="transcript">Transcript</label><textarea id="transcript" rows="9" placeholder="Paste the speech here…"></textarea><label class="file-label" for="file-input">Import TXT, SRT or VTT</label><input type="file" id="file-input" accept=".txt,.srt,.vtt"><p class="minor">English · up to 50,000 characters</p></div>
+      <label for="engine">Extraction method</label>
+      <select id="engine" aria-describedby="method-note"><option value="llm">Local LLM · Ollama</option><option value="gemini">Gemini API</option><option value="baseline">spaCy baseline</option></select>
+      <div id="gemini-key-field" hidden>
+        <label for="gemini-key">Gemini API key</label>
+        <input id="gemini-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your API key">
+      </div>
+      <p class="minor" id="method-note">Requires Ollama with the configured local model. Each relation is reviewed against a transcript quote.</p>
       <label for="node-limit">Maximum entities</label><select id="node-limit"><option value="35">35 · compact</option><option value="55" selected>55 · balanced</option><option value="100">100 · detailed</option></select>
       <button id="generate" class="primary">Generate graph</button>
       <p id="status" role="status" aria-live="polite">Choose a source to begin.</p>
-      <div class="method-note"><h3>Extraction method</h3><p>Named entities + noun phrases. Verb relations come from dependency parsing. Dashed links mean entities occur in the same sentence.</p><p>No API key required.</p></div>
-      <nav class="doc-links"><a href="/static/report.html" target="_blank">Project notes & diagrams ↗</a><a href="/docs" target="_blank">API reference ↗</a></nav>
     </aside>
     <section class="workspace">
       <div class="workspace-heading"><div><h2>02 / Knowledge graph</h2><p id="source-title">Generate a graph to inspect a speech.</p></div><div class="exports"><button id="export-json" disabled>JSON</button><button id="export-csv" disabled>CSV</button><button id="export-mermaid" disabled>Mermaid</button></div></div>
       <div id="metrics" class="metrics" hidden></div>
-      <div class="graph-toolbar"><div><label class="inline-label" for="entity-filter">Find entity</label><input id="entity-filter" placeholder="e.g. Houston, Moon"></div><label class="checkbox"><input id="show-cooccurrence" type="checkbox" checked> Co-occurrence links</label><button id="fit">Fit graph</button></div>
-      <div class="graph-layout"><div id="graph" role="img" aria-label="Interactive speech knowledge graph"><div class="empty-state"><p>Your graph will appear here.</p><span>Choose a speech, then generate the graph.</span></div></div><section id="inspector"><h3>Source evidence</h3><p class="minor">Select a node or link to see the sentences behind it.</p></section></div>
-      <div class="legend"><span><i style="background:#315b8c"></i>Person</span><span><i style="background:#398370"></i>Organization</span><span><i style="background:#b87832"></i>Place</span><span><i style="background:#7c68a2"></i>Concept / other</span><span>Solid: parsed relation · Dashed: co-occurrence</span></div>
-      <section class="evidence-search"><h2>03 / Search the speech</h2><form id="search-form"><input id="query" aria-label="Search question or topic" placeholder="What is connected to space science?" required minlength="2"><button id="search-button" disabled>Find evidence</button></form><p class="minor">Retrieves original sentences using entity matches and one-hop graph context. It does not generate an answer.</p><div id="search-results" aria-live="polite"></div></section>
+      <div class="graph-toolbar"><div><label class="inline-label" for="entity-filter">Find entity</label><input id="entity-filter" placeholder="e.g. Houston, Moon"></div><label class="checkbox" id="cooccurrence-control" hidden><input id="show-cooccurrence" type="checkbox" checked> Co-occurrence links</label><button id="fit">Fit graph</button></div>
+      <div class="graph-layout"><div id="graph" role="img" aria-label="Interactive speech knowledge graph"><div class="empty-state"><p>Your graph will appear here.</p><span>Choose a speech, then generate the graph.</span></div></div><section id="inspector" tabindex="-1" aria-label="Source evidence"><h3>Source evidence</h3><p class="minor">Select a node or relationship to inspect the transcript.</p></section></div>
+      <div class="legend"><span><i style="background:#315b8c"></i>Person</span><span><i style="background:#398370"></i>Organization</span><span><i style="background:#b87832"></i>Place</span><span><i style="background:#7c68a2"></i>Concept / other</span><span id="edge-legend"></span></div>
+      <section class="evidence-search"><h2>03 / Search the speech</h2><form id="search-form"><input id="query" aria-label="Search question or topic" placeholder="What is connected to space science?" required minlength="2"><button id="search-button" disabled>Find evidence</button></form><p class="minor">Find original transcript passages using entity matches and their graph connections.</p><div id="search-results" aria-live="polite"></div></section>
       <section class="tables"><div class="tabs" role="tablist"><button class="active" id="relations-tab" role="tab" aria-selected="true">Relations</button><button id="transcript-tab" role="tab" aria-selected="false">Transcript</button><button id="entities-tab" role="tab" aria-selected="false">Entities</button></div><div id="table-content"><p class="minor">Extracted relations and the transcript will be available after analysis.</p></div></section>
     </section>
   </main>
-  <footer>Speech Graph · Local NLP prototype · Relationships need human review</footer>
+  <footer>Speech Graph · Knowledge graph prototype</footer>
 </body>
 </html>

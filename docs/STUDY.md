@@ -1,6 +1,23 @@
 # Applying Knowledge Graphs to Semantic Speech Analysis
 
-Industry project technical note · 1 October 2026 · PoC v0.1
+Industry project technical note · PoC v0.2
+
+## Mentor review update
+
+The original caption graph contained 87 co-occurrence links and one grammatical relationship at the default 55-entity setting. Missing punctuation weakened the dependency parse, and co-occurrence gave reviewers little information about why two entities were connected. The workbench retains this pipeline as the spaCy baseline.
+
+The local LLM path processes overlapping transcript excerpts with original source offsets. It extracts typed entities, specific directed predicates and exact quotes. The app requires an anchored mention for each entity and both endpoints in the supporting quote. A second call reviews the relation's direction, classification, polarity and modality against the excerpt, then explains the accepted link in one sentence. Both calls use structured JSON output. [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs).
+
+~~~mermaid
+flowchart LR
+    T[Transcript with caption cue offsets] --> C[Overlapping excerpts]
+    C --> E[LLM entity and relationship extraction]
+    E --> Q[Validate mentions and verbatim quotes]
+    Q --> R[Review semantic support and explain]
+    R --> G[Graph with source evidence and cue times]
+~~~
+
+The same model performs extraction and review in separate calls, so both passes can share interpretation errors. The grounding checks establish that the transcript contains the quote and endpoint mentions. Reviewers can use the displayed evidence to judge whether the explanation captures the speaker's meaning. The sections below document the first prototype and its design trade-offs.
 
 ## Problem and objective
 
@@ -39,7 +56,7 @@ The original research uses community summaries to support questions that require
 
 This prototype implements a subset: source ingestion, a graph index and graph-assisted **extractive** retrieval. It uses lexical entity seeds and one-hop graph expansion, then ranks original sentences. It includes neither semantic embeddings nor generative answers. Calling it a complete Microsoft GraphRAG implementation would be inaccurate.
 
-## Implemented data flow
+## Baseline data flow
 
 ```mermaid
 flowchart TD
