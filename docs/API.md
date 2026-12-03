@@ -9,7 +9,7 @@ The local API runs at `http://127.0.0.1:8765`. Send JSON requests with `Content-
 | Field | Values |
 | --- | --- |
 | `mode` | `demo` (default), `published`, `youtube`, or `text` |
-| `engine` | `baseline` (default), `llm` for Ollama, or `gemini` |
+| `engine` | `baseline` (API default), `native` for llama.cpp, `llm` for Ollama, or `gemini` |
 | `text` | Pasted TXT, SRT, or VTT in text mode, up to 50,000 characters |
 | `url` | YouTube URL or 11-character video ID in YouTube mode |
 | `title` | Optional title for imported text |
@@ -41,3 +41,7 @@ Analyses are held in memory, up to 20 graphs. Generate a fresh graph if the sear
 ## API status
 
 `GET /api/health` reports the running app version and status. `GET /openapi.json` returns the machine-readable schema.
+
+`GET /api/runtime` checks native model readiness without generating text. `GET /api/demo/native` loads an explicitly saved real native test result and returns a usable analysis ID for search/export.
+
+For longer LLM runs, `POST /api/jobs` accepts the same request and key header as analysis, returns `202` with a `job_id`, and runs extraction in the background. Poll `GET /api/jobs/{job_id}` for `running`, `complete` (with `result`), or `failed` (with `error` and `status_code`). Progress includes stage, excerpt number and total excerpts. One background analysis runs at a time; a second submission returns `409`. Jobs and analyses are bounded in-memory caches and are lost on restart. The synchronous analysis route remains compatible.

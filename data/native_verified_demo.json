@@ -1,0 +1,109 @@
+{
+  "source": {
+    "title": "Native Qwen verification \u00b7 NASA and Venus",
+    "url": null,
+    "video_id": null,
+    "origin": "user_transcript",
+    "language": "en",
+    "auto_generated": null,
+    "segments": [
+      {
+        "text": "NASA may explore Venus.",
+        "start": null,
+        "end": null
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "id": "nasa",
+      "label": "NASA",
+      "type": "Organization",
+      "mentions": 1,
+      "degree": 1,
+      "community": 0
+    },
+    {
+      "id": "venus",
+      "label": "Venus",
+      "type": "Place",
+      "mentions": 1,
+      "degree": 1,
+      "community": 0
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "source": "nasa",
+      "target": "venus",
+      "relation": "explore",
+      "kind": "llm",
+      "category": "action",
+      "polarity": "positive",
+      "modality": "modal",
+      "evidence": [
+        {
+          "sentence_id": 0,
+          "text": "NASA may explore Venus.",
+          "start": null,
+          "end": null,
+          "segment_ids": [
+            0
+          ],
+          "explanation": "The quote directly states that NASA may explore Venus, matching the proposed relationship, entities, and modal polarity."
+        }
+      ],
+      "weight": 1
+    }
+  ],
+  "sentences": [
+    {
+      "sentence_id": 0,
+      "text": "NASA may explore Venus.",
+      "start": null,
+      "end": null,
+      "segment_ids": [
+        0
+      ],
+      "entities": [
+        "nasa",
+        "venus"
+      ]
+    }
+  ],
+  "stats": {
+    "nodes": 2,
+    "edges": 1,
+    "sentences": 1,
+    "words": 4,
+    "communities": 1,
+    "dependency_relations": 0,
+    "cooccurrences": 0,
+    "processing_seconds": 138.639,
+    "candidate_entities": 2,
+    "omitted_entities": 0,
+    "llm_relations": 1,
+    "chunks": 1,
+    "relation_proposals": 1,
+    "rejected_relation_proposals": 0,
+    "rejected_entity_proposals": 0,
+    "omitted_relations": 0
+  },
+  "method": {
+    "engine": "Native llama.cpp / gork-27b",
+    "model": "gork-27b",
+    "relation_extraction": "LLM extraction and transcript-grounded review",
+    "generative_model": true,
+    "max_nodes": 55,
+    "retrieval": "lexical seed matching + one-hop graph expansion",
+    "timestamps": "caption cue bounds; absent for untimed transcripts"
+  },
+  "verification": {
+    "kind": "real local inference",
+    "verified_on": "2026-12-03",
+    "gpu_layers": 32,
+    "context_tokens": 4096,
+    "duration_seconds": 138.639
+  }
+}

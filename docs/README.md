@@ -44,7 +44,21 @@ Create a key in [Google AI Studio](https://aistudio.google.com/apikey). In the w
 
 Gemini analyzes transcript excerpts on Google's servers. The key stays in the field while the page is open. The default model is Gemini 3.5 Flash-Lite. If calling the Speech Graph API directly, supply the key in the `X-Gemini-API-Key` request header. [Gemini model documentation](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)
 
-### Local Ollama
+### Native local model (configured on this machine)
+
+The existing `gork-27b` folder contains a Qwen-based 27B GGUF and its verified llama.cpp Vulkan runtime. Speech Graph uses its OpenAI-compatible loopback endpoint directly; it does not import or copy the 19 GB weights into Ollama.
+
+~~~powershell
+.\run.ps1 -Engine native
+~~~
+
+This starts/reuses the native model on `127.0.0.1:8089` with 32 GPU layers and 4096 context tokens, waits for readiness, then serves the app on `127.0.0.1:8765`. The previous 48-layer launch failed GPU allocation; 32 layers loaded successfully. The model directory defaults to the sibling `gork-27b` folder. Override it with `-ModelDirectory` if needed.
+
+For an immediate presentation, select **Local model · native** and **Load verified native demo**. This is explicitly a saved result from a real local run on the synthetic sentence “NASA may explore Venus.” It contains two entities and one reviewed modal relation, not a graph of the full speech. Fresh extraction plus review took **138.639 seconds** on this machine; longer transcripts can take much longer. **Generate graph** always performs fresh inference. Model runs show extraction/review stages and excerpt counts.
+
+The native chat is also available at `http://127.0.0.1:8089`. The native process remains available when the app stops; stop it with `Stop-Gork.ps1` from the model folder. Run `run.ps1 -Engine baseline` to start without loading a local LLM. To use another loopback llama.cpp server, set `SPEECH_GRAPH_NATIVE_URL` and `SPEECH_GRAPH_NATIVE_MODEL` before launch.
+
+### Local Ollama (alternate)
 
 Install and start [Ollama](https://ollama.com/download), then download the default model once.
 

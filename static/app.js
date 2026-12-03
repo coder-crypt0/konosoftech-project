@@ -23,6 +23,24 @@ async function api(path, body, headers = {}) {
   if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Check the input and try again.');
   return result;
 }
+async function analyzeWithProgress(body, headers) {
+  if (body.engine === 'baseline') return api('/api/analyze', body, headers);
+  const {job_id} = await api('/api/jobs', body, headers);
+  const started = Date.now();
+  while (true) {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    const response = await fetch(`/api/jobs/${encodeURIComponent(job_id)}`, {redirect:'error'});
+    if (!response.ok) throw new Error('Could not read analysis progress. Keep the app server running.');
+    const job = await response.json();
+    if (job.status === 'failed') throw new Error(job.error);
+    if (job.status === 'complete') return job.result;
+    const progress = job.progress;
+    const elapsed = Math.floor((Date.now()-started)/1000);
+    const stage = {reading:'Reading transcript',extracting:'Extracting relationships',reviewing:'Reviewing source evidence',assembling:'Assembling graph'}[progress.stage] || 'Processing';
+    const chunk = progress.total_chunks ? ` · excerpt ${progress.chunk}/${progress.total_chunks}` : '';
+    $('status').textContent = `${stage}${chunk} · ${Math.floor(elapsed/60)}m ${elapsed%60}s elapsed. Local 27B runs can take several minutes per excerpt.`;
+  }
+}
 const sourceMode = () => $('source-mode').querySelector('input:checked').value;
 function updateSource() {
   const mode = sourceMode();
@@ -33,16 +51,23 @@ $('source-mode').addEventListener('change', updateSource);
 updateSource();
 function updateEngine() {
   const notes = {
+    native: 'Uses the existing GGUF through llama.cpp. Start with a short excerpt; 27B extraction and review can take several minutes.',
     llm: 'Requires Ollama with the configured local model. Each relation is reviewed against a transcript quote.',
     gemini: 'Transcript excerpts are sent to Google for extraction and review.',
     baseline: 'Uses spaCy entities, grammatical relations and shared sentence context.',
   };
   const engine = $('engine').value;
   $('gemini-key-field').hidden = engine !== 'gemini';
+  $('native-demo').hidden = engine !== 'native';
   $('method-note').textContent = notes[engine];
 }
 $('engine').addEventListener('change', updateEngine);
 updateEngine();
+if ($('engine').value === 'native') {
+  fetch('/api/runtime').then(response => response.json()).then(runtime => {
+    if (!analysis && !$('generate').disabled) $('status').textContent = runtime.message;
+  }).catch(() => {});
+}
 $('file-input').addEventListener('change', async event => {
   const file = event.target.files[0];
   if (!file) return;
@@ -69,7 +94,13 @@ $('generate').addEventListener('click', async () => {
     ? 'Reading transcript and extracting entities…'
     : 'Extracting and reviewing relationships. Longer transcripts may take several minutes.';
   try {
-    analysis = await api('/api/analyze',{engine,mode:sourceMode(),url:$('video-url').value,text:$('transcript').value,title:$('transcript-title').value || 'Imported transcript',max_nodes:Number($('node-limit').value)}, headers);
+    const result = await analyzeWithProgress({engine,mode:sourceMode(),url:$('video-url').value,text:$('transcript').value,title:$('transcript-title').value || 'Imported transcript',max_nodes:Number($('node-limit').value)}, headers);
+    showAnalysis(result);
+  } catch (error) { $('status').textContent = error.message; $('status').classList.add('error'); }
+  finally { $('generate').disabled = false; $('generate').textContent = 'Generate graph'; }
+});
+function showAnalysis(result) {
+    analysis = result;
     const stats = analysis.stats;
     const relationMetrics = isLlm() ? [[stats.llm_relations,'Reviewed relations']]
       : [[stats.dependency_relations,'Parsed relations'],[stats.cooccurrences,'Context links']];
@@ -88,8 +119,20 @@ $('generate').addEventListener('click', async () => {
     $('search-results').innerHTML = ''; $('entity-filter').value = ''; $('show-cooccurrence').checked = true;
     renderGraph(); renderTable();
     $('inspector').innerHTML = `<h3>Source evidence</h3><p class="minor">Select a node or link to inspect it.</p><span class="pill">${esc(analysis.source.language)}</span><p class="minor">${esc(origin)}</p>`;
+}
+$('native-demo').addEventListener('click', async () => {
+  try {
+    const response = await fetch('/api/demo/native');
+    if (!response.ok) throw new Error('Could not load the verified native result.');
+    const result = await response.json();
+    $('source-mode').querySelector('input[value="text"]').checked = true;
+    updateSource();
+    $('transcript').value = result.source.segments.map(s => s.text).join('\n');
+    $('transcript-title').value = result.source.title;
+    $('status').classList.remove('error');
+    showAnalysis(result);
+    $('status').textContent = `Saved result from a real native Qwen run. ${result.stats.nodes} entities, ${result.stats.edges} reviewed relation. Original extraction + review: ${result.stats.processing_seconds}s. Generate graph runs the model again.`;
   } catch (error) { $('status').textContent = error.message; $('status').classList.add('error'); }
-  finally { $('generate').disabled = false; $('generate').textContent = 'Generate graph'; }
 });
 function renderGraph() {
   if (typeof cytoscape === 'undefined') throw new Error('Graph library failed to load. Reload the page.');

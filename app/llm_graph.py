@@ -108,7 +108,7 @@ def _mention_pattern(mention: str) -> re.Pattern:
     return re.compile(r"(?<!\w)" + re.escape(mention) + r"(?!\w)", re.IGNORECASE)
 
 
-def build_llm_graph(source: dict, max_nodes: int = 55, provider=Ollama) -> dict:
+def build_llm_graph(source: dict, max_nodes: int = 55, provider=Ollama, progress=None) -> dict:
     started = time.perf_counter()
     text, spans = transcript_text(source)
     passages = _passage_ranges(text)
@@ -116,6 +116,11 @@ def build_llm_graph(source: dict, max_nodes: int = 55, provider=Ollama) -> dict:
     candidates, edges = {}, {}
     occurrences, passage_entities = defaultdict(set), defaultdict(set)
     chunks = proposals = rejected = rejected_entities = 0
+    total_chunks = max(1, (len(passages) - 1 + PASSAGES_PER_CHUNK - 2) // (PASSAGES_PER_CHUNK - 1))
+
+    def report(stage, **details):
+        if progress:
+            progress({"stage": stage, "chunk": chunks, "total_chunks": total_chunks, **details})
 
     with requests.Session() as session:
         model = provider(session)
@@ -124,6 +129,7 @@ def build_llm_graph(source: dict, max_nodes: int = 55, provider=Ollama) -> dict:
             end = passages[min(first + PASSAGES_PER_CHUNK, len(passages)) - 1][1]
             excerpt = text[start:end]
             chunks += 1
+            report("extracting")
             extraction = model.chat(EXTRACT, {"transcript": excerpt}, Extraction, 2450)
             surfaces = defaultdict(set)
 
@@ -161,6 +167,7 @@ def build_llm_graph(source: dict, max_nodes: int = 55, provider=Ollama) -> dict:
             proposals += len(extraction.relations)
             accepted = set()
             if grounded:
+                report("reviewing", proposals=len(grounded))
                 review = model.chat(REVIEW, {"transcript": excerpt, "proposals": review_items}, Review, 1100)
                 for verdict in review.supported:
                     if verdict.id not in grounded or verdict.id in accepted:
@@ -183,6 +190,7 @@ def build_llm_graph(source: dict, max_nodes: int = 55, provider=Ollama) -> dict:
             if first + PASSAGES_PER_CHUNK >= len(passages):
                 break
 
+    report("assembling")
     connected = {key for edge in edges.values() for key in (edge["source"], edge["target"])}
     ranked = sorted(candidates, key=lambda key: (key not in connected, -len(occurrences[key]), key))
     selected = set(ranked[:max_nodes])
