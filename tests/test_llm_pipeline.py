@@ -123,6 +123,7 @@ def test_llm_errors_are_visible_without_baseline_fallback(monkeypatch, status, p
 
 def test_gemini_uses_the_same_grounding_and_review_pipeline(monkeypatch):
     monkeypatch.setenv("GEMINI_MODEL", "models/gemini-test")
+    monkeypatch.setattr("app.gemini.sleep", lambda seconds: None)
     quote = "NASA may explore Venus."
     explanation = "The phrase 'may explore' identifies a possibility for NASA."
     calls = []
@@ -137,6 +138,8 @@ def test_gemini_uses_the_same_grounding_and_review_pipeline(monkeypatch):
         data = body["contents"][0]["parts"][0]["text"]
         calls.append(schema["title"])
         assert quote in data
+        if len(calls) == 1:
+            return reply({"error": {"status": "UNAVAILABLE"}}, status=503)
         if schema["title"] == "Extraction":
             result = {
                 "entities": [entity("NASA", "Organization"), entity("Venus", "Object")],
@@ -156,7 +159,7 @@ def test_gemini_uses_the_same_grounding_and_review_pipeline(monkeypatch):
                            json={"mode": "text", "engine": "gemini", "text": quote})
     assert response.status_code == 200, response.json()
     graph = response.json()
-    assert calls == ["Extraction", "Review"]
+    assert calls == ["Extraction", "Extraction", "Review"]
     assert graph["method"]["engine"] == "Gemini / gemini-test"
     assert "test-server-key" not in response.text
     edge, = graph["edges"]

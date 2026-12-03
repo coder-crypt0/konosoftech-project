@@ -8,17 +8,21 @@ Install Python 3.12 and open a terminal in the project root, the folder containi
 
 ### Windows (PowerShell)
 
+If `.venv` is already set up, start the server directly. This command also works when PowerShell scripts are disabled.
+
 ~~~powershell
-.\run.ps1
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8765
 ~~~
 
-The script creates the virtual environment on first run, installs the required packages and spaCy model, and starts the FastAPI server. To run the Python entry point directly, use the commands below. If your project environment is already set up, run just the last command.
+On a fresh checkout, use the Windows Python launcher to create the environment and install the locked packages before starting the server.
 
 ~~~powershell
-python -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8765
 ~~~
+
+If `pydantic_core._pydantic_core` fails to import, check `.\.venv\Scripts\python.exe --version`. If the environment uses another Python version or has mismatched packages, rename `.venv` and rerun the three setup commands above. When PowerShell scripts are enabled, `.\run.ps1` can also set up the environment and start the app.
 
 ### macOS and Linux
 

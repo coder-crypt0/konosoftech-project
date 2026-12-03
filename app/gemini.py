@@ -2,12 +2,14 @@
 import json
 import os
 import re
+from time import sleep
 
 import requests
 
 from .model_error import ModelError
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
+RETRYABLE_STATUS = {500, 502, 503, 504}
 
 
 class Gemini:
@@ -24,22 +26,27 @@ class Gemini:
             raise ModelError("Set GEMINI_MODEL to a valid Gemini model ID.", 503)
 
     def chat(self, instructions, data, output, max_tokens):
+        body = {
+            "systemInstruction": {"parts": [{"text": instructions}]},
+            "contents": [{"role": "user", "parts": [{"text": json.dumps(data, ensure_ascii=False)}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "responseJsonSchema": output.model_json_schema(),
+                "maxOutputTokens": max_tokens + 2048,
+            },
+        }
         try:
-            response = self.session.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent",
-                headers={"x-goog-api-key": self.api_key},
-                json={
-                    "systemInstruction": {"parts": [{"text": instructions}]},
-                    "contents": [{"role": "user", "parts": [{"text": json.dumps(data, ensure_ascii=False)}]}],
-                    "generationConfig": {
-                        "responseMimeType": "application/json",
-                        "responseJsonSchema": output.model_json_schema(),
-                        "maxOutputTokens": max_tokens + 2048,
-                    },
-                },
-                timeout=(5, 120),
-                allow_redirects=False,
-            )
+            for attempt in range(2):
+                response = self.session.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent",
+                    headers={"x-goog-api-key": self.api_key},
+                    json=body,
+                    timeout=(5, 120),
+                    allow_redirects=False,
+                )
+                if response.status_code not in RETRYABLE_STATUS or attempt == 1:
+                    break
+                sleep(1)
         except requests.Timeout as error:
             raise ModelError("Gemini timed out. Try a shorter transcript.", 504) from error
         except requests.RequestException as error:
@@ -53,8 +60,10 @@ class Gemini:
             raise ModelError("The Gemini project reached a rate limit or quota.", 429)
         if response.status_code == 400:
             raise ModelError("Gemini rejected the request. Check the API key and the configured model.")
+        if response.status_code in RETRYABLE_STATUS:
+            raise ModelError(f"Gemini is temporarily unavailable (HTTP {response.status_code}). Try again shortly.", 503)
         if response.status_code != 200:
-            raise ModelError("The Gemini API could not complete the request. Try again.")
+            raise ModelError(f"Gemini returned an unexpected HTTP {response.status_code} response.")
 
         try:
             payload = response.json()
