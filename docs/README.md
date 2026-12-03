@@ -36,6 +36,8 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8765
 
 Keep the terminal open and go to [the workbench](http://127.0.0.1:8765). To try the code with the bundled transcript and no model setup, select **spaCy baseline** and click **Generate graph**.
 
+To use your own video, select **YouTube link** under **Transcript source**, paste the link or video ID, and click **Generate graph**. The video needs accessible English captions.
+
 ### Gemini API
 
 Create a key in [Google AI Studio](https://aistudio.google.com/apikey). In the workbench, select **Gemini API**, paste your key into the masked field, and click **Generate graph**.

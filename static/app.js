@@ -23,10 +23,14 @@ async function api(path, body, headers = {}) {
   if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Check the input and try again.');
   return result;
 }
-$('source-mode').addEventListener('change', () => {
-  const selected = $('source-mode').value === 'published' ? 'demo' : $('source-mode').value;
+const sourceMode = () => $('source-mode').querySelector('input:checked').value;
+function updateSource() {
+  const mode = sourceMode();
+  const selected = mode === 'published' ? 'demo' : mode;
   ['demo','youtube','text'].forEach(mode => $(`${mode}-input`).hidden = selected !== mode);
-});
+}
+$('source-mode').addEventListener('change', updateSource);
+updateSource();
 function updateEngine() {
   const notes = {
     llm: 'Requires Ollama with the configured local model. Each relation is reviewed against a transcript quote.',
@@ -65,7 +69,7 @@ $('generate').addEventListener('click', async () => {
     ? 'Reading transcript and extracting entities…'
     : 'Extracting and reviewing relationships. Longer transcripts may take several minutes.';
   try {
-    analysis = await api('/api/analyze',{engine,mode:$('source-mode').value,url:$('video-url').value,text:$('transcript').value,title:$('transcript-title').value || 'Imported transcript',max_nodes:Number($('node-limit').value)}, headers);
+    analysis = await api('/api/analyze',{engine,mode:sourceMode(),url:$('video-url').value,text:$('transcript').value,title:$('transcript-title').value || 'Imported transcript',max_nodes:Number($('node-limit').value)}, headers);
     const stats = analysis.stats;
     const relationMetrics = isLlm() ? [[stats.llm_relations,'Reviewed relations']]
       : [[stats.dependency_relations,'Parsed relations'],[stats.cooccurrences,'Context links']];
